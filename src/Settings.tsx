@@ -4,6 +4,7 @@ import { codes, currencies, matches, type Code } from './currencies'
 import { sourceNames, rebase, validRate, type Snapshot, type Source } from './rates'
 import type { State } from './state'
 import { Flag } from './Flag'
+import { CurrencyMenu } from './CurrencyMenu'
 import { Sheet } from './Sheet'
 import { SearchBox } from './Lists'
 
@@ -51,6 +52,7 @@ type ManualProps = Close & { state: State; save: (value: Snapshot) => void }
 
 export function Manual({ state, save, close }: ManualProps) {
   const saved = state.library.manual
+  const [choosing, setChoosing] = useState(false)
   const [base, setBase] = useState(saved?.base ?? state.base)
   const [values, setValues] = useState<Partial<Record<Code, string>>>(() => {
     const rates = saved?.rates ?? rebase(state.library[state.source]!.rates, base)
@@ -87,13 +89,13 @@ export function Manual({ state, save, close }: ManualProps) {
     const now = new Date()
     save({ rates, base, date: now.toLocaleDateString('sv-SE'), checked: now.getTime() })
   }
-  return <Sheet title="手动汇率" onClose={close} className="manual"
+  return <><Sheet title="手动汇率" onClose={close} className="manual"
     action={<button className="primary" onClick={submit} aria-label="保存并使用">保存</button>}>
-    <label className="base-picker">1
-      <select value={base} onChange={e => switchBase(e.target.value as Code)} aria-label="报价基准">
-        {codes.map(code => <option key={code} value={code}>{code} {currencies[code].name}</option>)}
-      </select>可兑换
-    </label>
+    <div className="base-picker">1
+      <button aria-label="报价基准" aria-haspopup="dialog" onClick={() => setChoosing(true)}>
+        {base} {currencies[base].name}<ChevronRight size={16}/>
+      </button>可兑换
+    </div>
     <SearchBox value={search} onChange={setSearch}/>
     <div className="scroll">
       {visible.map(code => <label className="option" key={code}>
@@ -109,6 +111,8 @@ export function Manual({ state, save, close }: ManualProps) {
     </div>
     {error && <p role="alert" className="error">{error}</p>}
   </Sheet>
+  {choosing && <CurrencyMenu title="报价基准" list={codes} selected={base}
+    choose={switchBase} close={() => setChoosing(false)}/>}</>
 }
 
 export function Custom({ endpoint, busy, error, save, close }: Close & {

@@ -2,8 +2,9 @@ import { useEffect, useRef, useState } from 'react'
 import { ChevronDown, Delete, Equal, Minus, Plus, Divide, X } from 'lucide-react'
 import { hasOperator, operators, pressKey, solve, startCalc, type Calc } from './calculation'
 import { Flag } from './Flag'
+import { CurrencyPopover } from './CurrencyMenu'
 import { Sheet } from './Sheet'
-import { currencies, type Code } from './currencies'
+import type { Code } from './currencies'
 
 const keypad = ['7', '8', '9', '4', '5', '6', '1', '2', '3', '.', '0', '=']
 const icons: Record<string, React.ReactNode> = {
@@ -19,8 +20,10 @@ export function Calculator({ base, amount, list, saved, apply, close }: {
 }) {
   const [calc, setCalc] = useState(() => saved ?? startCalc(amount))
   // 选择币种只改变填入目标。算式保持原样，关闭弹层时也不改动主页。
+  const [choosing, setChoosing] = useState(false)
   const [target, setTarget] = useState(base)
   const [error, setError] = useState('')
+  const trigger = useRef<HTMLButtonElement>(null)
   const output = useRef<HTMLDivElement>(null)
 
   let preview = calc.last
@@ -43,7 +46,7 @@ export function Calculator({ base, amount, list, saved, apply, close }: {
   useEffect(() => {
     output.current!.scrollLeft = output.current!.scrollWidth
     function onKey(event: KeyboardEvent) {
-      if (event.target instanceof HTMLSelectElement || event.metaKey || event.ctrlKey || event.altKey) return
+      if (choosing || output.current?.closest('[data-closing]') || event.metaKey || event.ctrlKey || event.altKey) return
       const key = keyboard[event.key] || event.key
       if (![...keypad, ...operators, '⌫', 'AC'].includes(key)) return
       event.preventDefault()
@@ -59,15 +62,12 @@ export function Calculator({ base, amount, list, saved, apply, close }: {
     {icons[key] || key}
   </button>
 
-  return <Sheet title="计算器" className="calculator" onClose={close}
+  return <><Sheet title="计算器" className="calculator" onClose={close}
     action={<button className="primary" onClick={() => input('apply')}>填入 {target}</button>}>
     <div className="calc-toolbar">
-      <label className="target-picker">
+      <button ref={trigger} aria-expanded={choosing} className="target-picker" aria-label="填入币种" aria-haspopup="dialog" onClick={() => setChoosing(true)}>
         <Flag code={target}/>{target}<ChevronDown size={15}/>
-        <select aria-label="填入币种" value={target} onChange={e => setTarget(e.target.value as Code)}>
-          {list.map(code => <option key={code} value={code}>{code} {currencies[code].name}</option>)}
-        </select>
-      </label>
+      </button>
       <button className="clear" onClick={() => input('AC')}>清空</button>
     </div>
     <div className="screen">
@@ -81,4 +81,6 @@ export function Calculator({ base, amount, list, saved, apply, close }: {
       <div className="operators">{['⌫', ...operators].map(button)}</div>
     </div>
   </Sheet>
+  {choosing && <CurrencyPopover anchor={trigger.current!} list={list} selected={target}
+    choose={setTarget} close={() => setChoosing(false)}/>}</>
 }

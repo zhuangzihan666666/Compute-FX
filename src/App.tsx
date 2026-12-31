@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Calculator as CalculatorIcon, ChevronDown, Pencil, Plus, RotateCw, Settings as Gear } from 'lucide-react'
 import { currencies, type Code } from './currencies'
+import { dismissSheet } from './Sheet'
 import { Flag } from './Flag'
 import { Calculator } from './Calculator'
 import { Manager, Picker } from './Lists'
@@ -134,12 +135,22 @@ export default function App() {
       if (!covers(fresh.rates, list)) {
         throw new Error('接口缺少 ' + list.filter(code => !fresh.rates[code]).join('、') + ' 汇率')
       }
-      setState(prev => ({ ...prev, source: key,
+      const update = () => setState(prev => ({ ...prev, source: key,
         endpoint: key === 'custom' ? url : prev.endpoint,
         library: { ...prev.library, [key]: fresh } }))
+      // 取消退出动画期间收到的验证结果不能覆盖原来源，只在确认关闭完成后启用新接口。
+      if (mode === 'setup') {
+        dismissSheet(() => {
+          update()
+          setOffline(false)
+          setPanel(null)
+          setToast('已保存并启用接口')
+        })
+        return
+      }
+      update()
       setOffline(false)
-      if (mode === 'setup') setPanel(null)
-      if (mode !== 'auto') setToast(mode === 'setup' ? '已保存并启用接口' : '已获取最新报价')
+      if (mode === 'click') setToast('已获取最新报价')
     } catch (err) {
       if (ctrl.signal.aborted) return
       if (mode === 'setup') setFailure((err as Error).message)
@@ -185,13 +196,9 @@ export default function App() {
 
   useEffect(() => {
     const w = window as Window & { dismissPanel?: () => boolean }
-    w.dismissPanel = () => {
-      if (!panel) return false
-      close()
-      return true
-    }
+    w.dismissPanel = () => dismissSheet()
     return () => { delete w.dismissPanel }
-  })
+  }, [])
 
   function choose(key: Source) {
     const snapshot = library[key]
@@ -202,7 +209,7 @@ export default function App() {
     }
     setOffline(false)
     setState(old => ({ ...old, source: key }))
-    setPanel(null)
+    dismissSheet(() => setPanel(null))
   }
 
   function saveList(codes: Code[]) {
@@ -210,7 +217,7 @@ export default function App() {
     // 列表更新后，尚未返回的接口响应可能缺少刚添加的币种，需用新列表重新验证。
     cancelRequest()
     setState(next)
-    setPanel(null)
+    dismissSheet(() => setPanel(null))
   }
 
   const dateText = current.date.replace(/^(\d{4})-(\d{2})-(\d{2})$/, (_, y, m, d) =>
@@ -258,7 +265,7 @@ export default function App() {
       saved={state.calculation} close={close}
       apply={(code, amount, calculation) => {
         setState(old => ({ ...old, base: code, amount, calculation }))
-        close()
+        dismissSheet()
       }}/>}
     {panel === 'settings' && <Settings state={state} close={close} choose={choose}
       configure={key => { cancelRequest(); setPanel(key) }}
@@ -268,7 +275,7 @@ export default function App() {
         cancelRequest()
         setState(old => ({ ...old, source: 'manual', library: { ...old.library, manual: snapshot } }))
         setOffline(false)
-        setPanel(null)
+        dismissSheet(() => setPanel(null))
       }}/>}
     {panel === 'custom' && <Custom endpoint={endpoint} error={failure} busy={busy} close={close}
       save={url => void refresh('custom', url, 'setup')}/>}
