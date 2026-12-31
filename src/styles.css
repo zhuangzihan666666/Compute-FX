@@ -192,6 +192,19 @@ h1 {
   transform: scaleY(.65);
 }
 .currency.base { background: var(--tint); }
+.pin-mark {
+  position: absolute;
+  top: calc(50% - var(--flag) / 2 - 4px);
+  left: calc(var(--pad) + var(--flag) - 14px);
+  border-radius: 50%;
+  width: 19px;
+  height: 19px;
+  display: grid;
+  place-items: center;
+  color: white;
+  background: var(--button);
+  box-shadow: 0 0 0 2px var(--surface);
+}
 .currency:focus-within { background: #007aff14; }
 .flag {
   width: var(--flag, 32px);
@@ -422,8 +435,38 @@ h3 + .source { border-radius: 21px 21px 0 0; }
 .fee-line input { flex: 1; width: 0; height: 44px; text-align: right; }
 .fee-line span { white-space: normal; overflow-wrap: anywhere; text-align: right; }
 .fee-line input + span { color: var(--sub); width: 40px; font-size: .875rem; }
-.fee-line .tail { gap: 7px; color: var(--blue); --flag: 23px; }
+.fee-currency { display: flex; align-items: center; gap: 7px; color: var(--blue); --flag: 23px; min-height: 44px; }
 .fee-line.total { color: var(--blue); font-size: 1.125rem; font-weight: 620; min-height: 64px; }
+
+/* 默认六行同时可见时，给添加入口和底部操作栏留出触控间距。 */
+.currencies:has(+ .widget-link) .currency { min-height: clamp(79px, calc(11.3vh - 4px), 102px); }
+.widget-link { width: 100%; min-height: 48px; margin-top: 4px; color: var(--blue); font-size: .9375rem; }
+.widget-entry, .widget-preview, .pairs { border-radius: 21px; background: var(--surface); }
+.widget-entry { width: 100%; min-height: 60px; justify-content: flex-start; padding-inline: 16px; gap: 10px; margin-bottom: 12px; }
+.widget-entry svg, .widget-entry .tail { color: var(--blue); }
+.widget-entry .tail { font-size: .875rem; gap: 3px; }
+.widget-preview {
+  display: grid;
+  gap: 9px;
+  margin: 4px auto 16px;
+  max-width: 360px;
+  padding: 16px 18px;
+  font-size: 1.125rem;
+  font-weight: 550;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.widget-preview[data-columns="4"] { width: max(82%, min(258px, 100%)); max-width: 300px; }
+.widget-preview strong { color: var(--blue); font-size: .9375rem; }
+.widget-preview small { color: var(--sub); font-size: .8125rem; font-weight: 400; }
+.widget-editor .segments { margin-bottom: 20px; }
+.widget-pair { --flag: 26px; display: grid; grid-template-columns: 1fr 44px 1fr; align-items: center; }
+.widget-pair + .widget-pair { border-top: .5px solid var(--separator); }
+.widget-pair button { min-height: 60px; font-weight: 560; }
+.widget-pair svg { color: var(--blue); }
+.widget-pair .swap { border-radius: 50%; background: var(--tint); width: 38px; min-height: 38px; justify-self: center; }
+.widget-editor .hint { margin: 12px 4px 16px; }
+.widget-editor .scroll > .primary { width: 100%; }
 
 .calculator { --space: 11px; --margin: 16px; padding-bottom: calc(15px + var(--safe)); background: var(--surface); }
 .calculator .sheet-heading { padding: 0 4px; }

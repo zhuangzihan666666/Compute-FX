@@ -1,0 +1,10 @@
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:minWidth="320dp"
+    android:minHeight="110dp"
+    android:targetCellWidth="5"
+    android:targetCellHeight="2"
+    android:resizeMode="horizontal"
+    android:initialLayout="@layout/rate_widget"
+    android:previewLayout="@layout/rate_widget"
+    android:widgetCategory="home_screen"
+    android:updatePeriodMillis="0" />

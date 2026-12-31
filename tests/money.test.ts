@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { convert, D, displayAmount, feeEstimate, normalizeInput, usableAmount } from '../src/money'
-import { changeList, initial, restore } from '../src/state'
+import { changeList, homeList, initial, restore, togglePin } from '../src/state'
+import { restoreWidget, widgetSnapshot } from '../src/widget'
 import { pressKey, solve, startCalc } from '../src/calculation'
 
 describe('十进制换算', () => {
@@ -52,6 +53,12 @@ describe('十进制换算', () => {
 
 describe('手续费', () => {
   const rates = { USD: 1, CNY: 7.2 }
+  it('同币种无需换汇，按原金额收取百分比和固定费用', () => {
+    const card = feeEstimate('100.125', 'CNY', 'CNY', {}, '1.5', '2', 'card')
+    expect(card.gross.toFixed()).toBe('100.125')
+    expect(card.total.toFixed()).toBe('103.626875')
+    expect(feeEstimate('100', 'USD', 'USD', {}, '1.5', '2', 'exchange').total.toFixed()).toBe('96.5')
+  })
   it('按未舍入的目标金额计费，刷卡加收、换汇扣除，固定费用不参与换算', () => {
     const card = feeEstimate('100', 'USD', 'CNY', rates, '1.5', '2', 'card')
     expect(card.gross.toFixed()).toBe('720')
@@ -66,6 +73,46 @@ describe('手续费', () => {
       ['1', '-1', ''], ['1', '1e2', ''], ['1', '', '-1'], ['1', '1', '7.2']]) {
       expect(() => feeEstimate(amount, 'USD', 'CNY', rates, percent, fixed, 'exchange')).toThrow()
     }
+  })
+})
+
+describe('置顶顺序', () => {
+  it('多行置顶可独立取消，保存后恢复原排序和计算器', () => {
+    const original = { ...initial, calculation: startCalc(initial.amount) }
+    const pinned = togglePin(togglePin(original, 'EUR'), 'JPY')
+    const loaded = restore(JSON.stringify(pinned))
+    expect(homeList(loaded.list, loaded.pinned)).toEqual(['JPY', 'EUR', 'CNY', 'USD', 'HKD', 'GBP'])
+    const one = togglePin(loaded, 'EUR')
+    expect(homeList(one.list, one.pinned)).toEqual(['JPY', 'CNY', 'USD', 'EUR', 'HKD', 'GBP'])
+    expect(togglePin(one, 'JPY')).toEqual(original)
+  })
+
+  it('删除置顶行会清理标记，删除基准时由可见首行接替，取消置顶保留分组排序', () => {
+    const pinned = togglePin(togglePin(initial, 'EUR'), 'JPY')
+    const edited = changeList(pinned, ['EUR', 'GBP', 'USD', 'HKD'])
+    expect(edited.pinned).toEqual(['EUR'])
+    expect(edited.base).toBe('EUR')
+    expect(togglePin(edited, 'EUR').list).toEqual(['GBP', 'EUR', 'USD', 'HKD'])
+    const loaded = restore(JSON.stringify({ ...edited, pinned: ['EUR', 'EUR', 'JPY', 'BAD'] }))
+    expect(loaded.pinned).toEqual(['EUR'])
+  })
+})
+
+describe('桌面小部件', () => {
+  it('旧版列表迁移为前两组，只有两种货币时显示双向报价，不自动置顶首行', () => {
+    const old = restore(JSON.stringify({ list: ['JPY', 'USD', 'CNY'] }))
+    expect(old.pinned).toEqual([])
+    expect(old.widget).toEqual({ columns: 4, pairs: [{ from: 'USD', to: 'JPY' }, { from: 'CNY', to: 'JPY' }] })
+    const pair = restore(JSON.stringify({ list: ['HKD', 'EUR'], widget: { columns: 5, pairs: [null, null] } }))
+    expect(pair.widget.pairs).toEqual([{ from: 'EUR', to: 'HKD' }, { from: 'HKD', to: 'EUR' }])
+  })
+
+  it('独立于主页增删和排序，某组缺少报价时保留该组币种且不混用来源', () => {
+    const widget = restoreWidget({ columns: 5, pairs: [{ from: 'CAD', to: 'CNY' }, { from: 'USD', to: 'JPY' }] }, initial.list)
+    const saved = changeList({ ...initial, widget }, ['USD', 'GBP'])
+    expect(restore(JSON.stringify(saved)).widget).toEqual(widget)
+    const snapshot = { ...initial.library.frankfurter, checked: 1, rates: { USD: 1, JPY: 150 } }
+    expect(widgetSnapshot(widget, 'custom', snapshot).quotes).toEqual(['CAD → CNY 暂无汇率', '1 USD ≈ 150 JPY'])
   })
 })
 

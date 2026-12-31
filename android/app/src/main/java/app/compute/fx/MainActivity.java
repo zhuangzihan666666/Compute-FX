@@ -66,6 +66,11 @@ public final class MainActivity extends Activity {
         }
 
         @JavascriptInterface
+        public boolean requestPinWidget(int columns) {
+            return RateWidget.requestPin(MainActivity.this, columns);
+        }
+
+        @JavascriptInterface
         public void tick() {
             // 使用视图的轻触反馈，遵守用户系统设置，不需要振动权限。
             web.post(() -> web.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK));

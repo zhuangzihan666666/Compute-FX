@@ -47,6 +47,11 @@ export function covers(rates: Rates, required: Code[]) {
   return required.every(code => validRate(rates[code]))
 }
 
+// 先列出主页常用币种，再列出当前来源有报价的其他货币。无需为了试算或小部件修改主页列表。
+export function availableCurrencies(list: Code[], rates: Rates) {
+  return [...new Set([...list, ...codes])].filter(code => validRate(rates[code]))
+}
+
 export function isSnapshot(v: unknown): v is Snapshot {
   if (!v || typeof v !== 'object') return false
   const { rates, date, base, checked } = v as Snapshot

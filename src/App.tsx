@@ -1,22 +1,28 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
-import { Calculator as CalculatorIcon, ChevronDown, Pencil, Plus, ReceiptText, RotateCw, Settings as Gear } from 'lucide-react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Calculator as CalculatorIcon, ChevronDown, LayoutGrid, Pencil, Pin, Plus, ReceiptText, RotateCw, Settings as Gear } from 'lucide-react'
 import { currencies, type Code } from './currencies'
 import { dismissSheet } from './Sheet'
 import { Flag } from './Flag'
 import { Calculator } from './Calculator'
 import { Fees, Shortcuts } from './CurrencyActions'
+import { WidgetEditor } from './WidgetEditor'
+import { widgetSnapshot, type WidgetConfig } from './widget'
 import { usePullRefresh, useShortcuts } from './homeGestures'
 import { Manager, Picker } from './Lists'
 import { Custom, Manual, Settings } from './Settings'
 import { convert, displayAmount, normalizeInput, quoteLabel, usableAmount } from './money'
 import { covers, download, sourceNames, type Remote, type Source } from './rates'
-import { changeList, initial, restore, storageKey, type State } from './state'
+import { changeList, homeList, initial, restore, storageKey, togglePin, type State } from './state'
 
 type Panel = 'picker' | 'manager' | 'calculator' | 'settings' | 'manual' | 'custom' | 'quick' | 'fees'
 
 declare global {
   interface Window {
-    ComputeAndroid?: { updateWidget: (data: string) => void; tick: () => void }
+    ComputeAndroid?: {
+      updateWidget: (data: string) => void
+      requestPinWidget?: (columns: 4 | 5) => boolean
+      tick: () => void
+    }
   }
 }
 
@@ -54,6 +60,7 @@ function CurrencyRow({ state, code, change, warn, open }: {
 
   return <label className={'currency' + (isBase ? ' base' : '')} {...gestures}>
     <Flag code={code}/>
+    {state.pinned.includes(code) && <span className="pin-mark" aria-label="已置顶"><Pin size={12} fill="currentColor"/></span>}
     <span className="identity">
       <b>{code}</b>
       <span>{money.name}</span>
@@ -99,8 +106,12 @@ function CurrencyRow({ state, code, change, warn, open }: {
 const HOUR = 60 * 60 * 1000
 
 export default function App() {
-  const [state, setState] = useState(initialState)
+  const [stored, setState] = useState(initialState)
+  // 展示层统一按主页排序，本地存储和编辑合并始终使用未置顶的原始列表。
+  const list = useMemo(() => homeList(stored.list, stored.pinned), [stored.list, stored.pinned])
+  const state = { ...stored, list }
   const [panel, setPanel] = useState<Panel | null>(null)
+  const [widgetOpen, setWidgetOpen] = useState(false)
   const [selected, setSelected] = useState<Code>(initial.base)
   const [toast, setToast] = useState('')
   const [failure, setFailure] = useState('')
@@ -108,15 +119,18 @@ export default function App() {
   const [offline, setOffline] = useState(false)
   const [storageError, setStorageError] = useState(false)
   const request = useRef<AbortController | null>(null)
-  const { source, base, list, library, endpoint } = state
+  const { source, base, library, endpoint } = state
   const current = library[source]!
-  useEffect(() => {
-    // 桌面固定用列表首行计价。编辑金额不触发同步，也不把金额或自定义地址传出页面。
+  const lastWidget = useRef('')
+  const syncWidget = useCallback((config: WidgetConfig) => {
+    // 仅发送单位汇率和来源日期。调整主页顺序、编辑金额和切换尺寸都不需要重绘桌面。
     if (!window.ComputeAndroid) return
-    const quotes = list.slice(1, 4).map(code => quoteLabel(code, list[0], current.rates))
-    const label = sourceNames[source] + (current.checked ? '' : ' 快照')
-    window.ComputeAndroid.updateWidget(JSON.stringify({ label, date: current.date, quotes }))
-  }, [list, source, current])
+    const data = JSON.stringify(widgetSnapshot(config, source, current))
+    if (data === lastWidget.current) return
+    window.ComputeAndroid.updateWidget(data)
+    lastWidget.current = data
+  }, [source, current])
+  useEffect(() => syncWidget(stored.widget), [stored.widget, syncWidget])
   const configuring = panel === 'manual' || panel === 'custom'
   const [compact, setCompact] = useState(false)
   useEffect(() => {
@@ -134,9 +148,9 @@ export default function App() {
   }, [])
 
   useEffect(() => {
-    try { localStorage.setItem(storageKey, JSON.stringify(state)); setStorageError(false) }
+    try { localStorage.setItem(storageKey, JSON.stringify(stored)); setStorageError(false) }
     catch { setStorageError(true) }
-  }, [state])
+  }, [stored])
   useEffect(() => {
     if (!toast) return
     const id = setTimeout(() => setToast(''), 2600)
@@ -234,7 +248,7 @@ export default function App() {
   }
 
   function saveList(codes: Code[]) {
-    const next = changeList(state, codes)
+    const next = changeList(stored, codes)
     // 列表更新后，尚未返回的接口响应可能缺少刚添加的币种，需用新列表重新验证。
     cancelRequest()
     setState(next)
@@ -245,7 +259,7 @@ export default function App() {
     (String(new Date().getFullYear()) === y ? '' : y + '年') + Number(m) + '月' + Number(d) + '日')
   const status = source === 'manual' ? '保存' : !current.checked ? '快照' : offline ? '缓存' : '更新'
 
-  const { main, distance, ready } = usePullRefresh(!panel && !busy && source !== 'manual', () => {
+  const { main, distance, ready } = usePullRefresh(!panel && !widgetOpen && !busy && source !== 'manual', () => {
     if (source === 'manual' || request.current) return
     if (window.ComputeAndroid) window.ComputeAndroid.tick()
     else navigator.vibrate?.(12)
@@ -293,6 +307,9 @@ export default function App() {
       {list.map(code => <CurrencyRow key={code} code={code} state={state} warn={setToast} open={() => shortcuts(code)}
         change={amount => setState(old => ({ ...old, base: code, amount, calculation: undefined }))}/>)}
     </section>
+    {window.ComputeAndroid && <button className="widget-link" onClick={() => setWidgetOpen(true)}>
+      <LayoutGrid size={18}/>添加桌面小部件
+    </button>}
     <footer>
       <div className="actions">
         <button className="secondary glass" onClick={() => setPanel('picker')}><Plus/>添加货币</button>
@@ -303,15 +320,15 @@ export default function App() {
     {panel === 'quick' && <Shortcuts state={state} code={selected} close={close} notify={setToast}
       fees={() => setPanel('fees')}
       pin={() => dismissSheet(() => {
-        // 置顶只调整顺序，原基准、计算器算式和刷新中的报价保持不变。
-        setState(old => ({ ...old, list: [selected, ...old.list.filter(code => code !== selected)] }))
+        const removing = state.pinned.includes(selected)
+        setState(old => togglePin(old, selected))
         setPanel(null)
-        window.scrollTo(0, 0)
-        setToast(selected + ' 已置顶')
+        if (!removing) window.scrollTo(0, 0)
+        setToast(selected + (removing ? ' 已取消置顶' : ' 已置顶'))
       })}/>}
     {panel === 'fees' && <Fees state={state} target={selected === base ? list.find(c => c !== base)! : selected} close={close}/>}
     {panel === 'picker' && <Picker list={list} rates={current.rates} save={saveList} close={close}/>}
-    {panel === 'manager' && <Manager list={list} save={saveList} close={close}/>}
+    {panel === 'manager' && <Manager list={list} pinned={state.pinned} save={saveList} close={close}/>}
     {panel === 'calculator' && <Calculator amount={state.amount} base={base} list={list}
       saved={state.calculation} close={close}
       apply={(code, amount, calculation) => {
@@ -319,6 +336,7 @@ export default function App() {
         dismissSheet()
       }}/>}
     {panel === 'settings' && <Settings state={state} close={close} choose={choose}
+      openWidget={window.ComputeAndroid ? () => setWidgetOpen(true) : undefined}
       configure={key => { cancelRequest(); setPanel(key) }}
       setDigits={digits => setState(old => ({ ...old, digits }))}/>}
     {panel === 'manual' && <Manual state={state} close={close}
@@ -330,5 +348,10 @@ export default function App() {
       }}/>}
     {panel === 'custom' && <Custom endpoint={endpoint} error={failure} busy={busy} close={close}
       save={url => void refresh('custom', url, 'setup')}/>}
+    {widgetOpen && <WidgetEditor state={state} close={() => setWidgetOpen(false)}
+      save={widget => {
+        syncWidget(widget)
+        setState(old => ({ ...old, widget }))
+      }}/>}
   </main>
 }

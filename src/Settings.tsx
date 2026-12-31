@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Check, ChevronRight, Cloud, Link2, SlidersHorizontal } from 'lucide-react'
+import { Check, ChevronRight, Cloud, LayoutGrid, Link2, SlidersHorizontal } from 'lucide-react'
 import { codes, currencies, matches, type Code } from './currencies'
 import { sourceNames, rebase, validRate, type Snapshot, type Source } from './rates'
 import type { State } from './state'
@@ -14,11 +14,15 @@ type SettingsProps = Close & {
   choose: (source: Source) => void
   configure: (source: 'manual' | 'custom') => void
   setDigits: (digits: number) => void
+  openWidget?: () => void
 }
 
-export function Settings({ state, choose, configure, close, setDigits }: SettingsProps) {
+export function Settings({ state, choose, configure, close, setDigits, openWidget }: SettingsProps) {
   return <Sheet title="换算设置" onClose={close}>
     <div className="scroll settings">
+      {openWidget && <button className="widget-entry" onClick={openWidget}>
+        <LayoutGrid size={21}/>桌面小部件<span className="tail">设置与添加<ChevronRight size={16}/></span>
+      </button>}
       <h3>汇率来源</h3>
       {(Object.keys(sourceNames) as Source[]).map(key => {
         const snapshot = state.library[key]

@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { DndContext, KeyboardSensor, PointerSensor, closestCenter, useSensor, useSensors, type Modifier } from '@dnd-kit/core'
 import { SortableContext, arrayMove, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
-import { Check, CircleMinus, Menu, Plus, Search, X } from 'lucide-react'
+import { Check, CircleMinus, Menu, Pin, Plus, Search, X } from 'lucide-react'
 import { codes, currencies, matches, type Code } from './currencies'
 import { Flag } from './Flag'
 import { Sheet } from './Sheet'
@@ -48,19 +48,20 @@ export function Picker({ list, rates, save, close }: ListProps & { rates: Rates 
   </Sheet>
 }
 
-function SortRow({ code, remove, minimum }: { code: Code; remove: () => void; minimum: boolean }) {
+function SortRow({ code, remove, minimum, pinned }: { code: Code; remove: () => void; minimum: boolean; pinned: boolean }) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: code })
   return <div className={'option sort' + (isDragging ? ' moving' : '')} ref={setNodeRef}
     style={{ transform: CSS.Transform.toString(transform), transition }}>
     <button disabled={minimum} aria-label={'移除 ' + code} onClick={remove}><CircleMinus size={20}/></button>
     <Flag code={code}/><b>{code}</b><span>{currencies[code].name}</span>
+    {pinned && <Pin size={14} className="accent" aria-label="已置顶"/>}
     <button className="grip" {...attributes} {...listeners} aria-label={'拖动排序 ' + code}>
       <Menu/>
     </button>
   </div>
 }
 
-export function Manager({ list, save, close }: ListProps) {
+export function Manager({ list, pinned, save, close }: ListProps & { pinned: Code[] }) {
   const [draft, setDraft] = useState(list)
   const [error, setError] = useState('')
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: { y: 4 } } }),
@@ -71,17 +72,22 @@ export function Manager({ list, save, close }: ListProps) {
   }
   return <Sheet title="管理货币" onClose={close}
     action={<button className="primary" onClick={finish}>完成</button>}>
-    <p className="hint">拖动右侧手柄调整顺序，至少保留两种货币。</p>
+    <p className="hint">{pinned.length ? '置顶和普通货币可分别排序，长按主页货币可取消置顶。' : '拖动右侧手柄调整顺序，至少保留两种货币。'}</p>
     {error && <p className="error" role="alert">{error}</p>}
     <div className="scroll">
       <DndContext sensors={sensors} modifiers={[verticalOnly]} collisionDetection={closestCenter}
         onDragEnd={({ active, over }) => {
           if (over && active.id !== over.id) {
-            setDraft(arrayMove(draft, draft.indexOf(active.id as Code), draft.indexOf(over.id as Code)))
+            // 跨组拖动只移动到本组边界，防止排序意外改变置顶状态。
+            const source = active.id as Code
+            const boundary = draft.filter(code => pinned.includes(code)).length
+            const target = draft.indexOf(over.id as Code)
+            const index = pinned.includes(source) ? Math.min(boundary - 1, target) : Math.max(boundary, target)
+            setDraft(arrayMove(draft, draft.indexOf(source), index))
           }
         }}>
         <SortableContext items={draft} strategy={verticalListSortingStrategy}>
-          {draft.map(code => <SortRow key={code} code={code} minimum={draft.length <= 2}
+          {draft.map(code => <SortRow key={code} code={code} pinned={pinned.includes(code)} minimum={draft.length <= 2}
             remove={() => setDraft(draft.filter(item => item !== code))}/>)}
         </SortableContext>
       </DndContext>
