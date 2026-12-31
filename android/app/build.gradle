@@ -1,0 +1,27 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'app.compute.fx'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId 'app.compute.fx'
+        minSdk 26
+        targetSdk 34
+        versionCode 2
+        versionName '1.0.1'
+    }
+    sourceSets.main.assets.srcDir('../../dist')
+}
+
+// 构建缺失前端文件的 APK 会在启动后白屏，因而在打包前直接给出修复方式。
+tasks.register('checkWebBundle') {
+    doLast {
+        if (!file('../../dist/index.html').isFile()) {
+            throw new GradleException("请先在项目根目录运行 npm run build")
+        }
+    }
+}
+preBuild.dependsOn checkWebBundle

@@ -1,0 +1,4 @@
+<resources>
+    <color name="background">#f2f2f7</color>
+    <bool name="lightBars">true</bool>
+</resources>
