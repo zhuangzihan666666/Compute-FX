@@ -1,16 +1,24 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Calculator as CalculatorIcon, ChevronDown, Pencil, Plus, RotateCw, Settings as Gear } from 'lucide-react'
+import { Calculator as CalculatorIcon, ChevronDown, Pencil, Plus, ReceiptText, RotateCw, Settings as Gear } from 'lucide-react'
 import { currencies, type Code } from './currencies'
 import { dismissSheet } from './Sheet'
 import { Flag } from './Flag'
 import { Calculator } from './Calculator'
+import { Fees, Shortcuts } from './CurrencyActions'
+import { usePullRefresh, useShortcuts } from './homeGestures'
 import { Manager, Picker } from './Lists'
 import { Custom, Manual, Settings } from './Settings'
 import { convert, displayAmount, normalizeInput, quoteLabel, usableAmount } from './money'
 import { covers, download, sourceNames, type Remote, type Source } from './rates'
 import { changeList, initial, restore, storageKey, type State } from './state'
 
-type Panel = 'picker' | 'manager' | 'calculator' | 'settings' | 'manual' | 'custom'
+type Panel = 'picker' | 'manager' | 'calculator' | 'settings' | 'manual' | 'custom' | 'quick' | 'fees'
+
+declare global {
+  interface Window {
+    ComputeAndroid?: { updateWidget: (data: string) => void; tick: () => void }
+  }
+}
 
 function initialState() {
   try { return restore(localStorage.getItem(storageKey)) }
@@ -32,7 +40,8 @@ function revealInput() {
   else if (rect.top < top) window.scrollBy(0, rect.top - top)
 }
 
-function CurrencyRow({ state, code, change, warn }: {
+function CurrencyRow({ state, code, change, warn, open }: {
+  open: () => void
   state: State; code: Code; change: (amount: string) => void; warn: (text: string) => void
 }) {
   const [draft, setDraft] = useState<string | null>(null)
@@ -41,8 +50,9 @@ function CurrencyRow({ state, code, change, warn }: {
   const value = convert(state.amount, state.base, code, rates)
   const shown = draft ?? displayAmount(value, state.digits, isBase)
   const money = currencies[code]
+  const gestures = useShortcuts(open)
 
-  return <label className={'currency' + (isBase ? ' base' : '')}>
+  return <label className={'currency' + (isBase ? ' base' : '')} {...gestures}>
     <Flag code={code}/>
     <span className="identity">
       <b>{code}</b>
@@ -73,7 +83,10 @@ function CurrencyRow({ state, code, change, warn }: {
               change(usableAmount(next))
             }}
             onBlur={() => setDraft(null)}
-            onKeyDown={event => { if (event.key === 'Enter') event.currentTarget.blur() }}
+            onKeyDown={event => {
+              if (event.key === 'Enter') event.currentTarget.blur()
+              if (event.shiftKey && event.key === 'F10') { event.preventDefault(); open() }
+            }}
           />
         </span>
       </span>
@@ -88,6 +101,7 @@ const HOUR = 60 * 60 * 1000
 export default function App() {
   const [state, setState] = useState(initialState)
   const [panel, setPanel] = useState<Panel | null>(null)
+  const [selected, setSelected] = useState<Code>(initial.base)
   const [toast, setToast] = useState('')
   const [failure, setFailure] = useState('')
   const [busy, setBusy] = useState(false)
@@ -96,6 +110,13 @@ export default function App() {
   const request = useRef<AbortController | null>(null)
   const { source, base, list, library, endpoint } = state
   const current = library[source]!
+  useEffect(() => {
+    // 桌面固定用列表首行计价。编辑金额不触发同步，也不把金额或自定义地址传出页面。
+    if (!window.ComputeAndroid) return
+    const quotes = list.slice(1, 4).map(code => quoteLabel(code, list[0], current.rates))
+    const label = sourceNames[source] + (current.checked ? '' : ' 快照')
+    window.ComputeAndroid.updateWidget(JSON.stringify({ label, date: current.date, quotes }))
+  }, [list, source, current])
   const configuring = panel === 'manual' || panel === 'custom'
   const [compact, setCompact] = useState(false)
   useEffect(() => {
@@ -224,12 +245,32 @@ export default function App() {
     (String(new Date().getFullYear()) === y ? '' : y + '年') + Number(m) + '月' + Number(d) + '日')
   const status = source === 'manual' ? '保存' : !current.checked ? '快照' : offline ? '缓存' : '更新'
 
-  return <main className="app">
+  const { main, distance, ready } = usePullRefresh(!panel && !busy && source !== 'manual', () => {
+    if (source === 'manual' || request.current) return
+    if (window.ComputeAndroid) window.ComputeAndroid.tick()
+    else navigator.vibrate?.(12)
+    void refresh(source, endpoint, 'click')
+  })
+
+  function shortcuts(code: Code) {
+    if (document.activeElement instanceof HTMLInputElement) document.activeElement.blur()
+    setSelected(code)
+    setPanel('quick')
+  }
+
+  return <main className="app" ref={main}>
+    <div className={'pull' + (distance ? ' pulling' : '') + (ready ? ' ready' : '')}
+      style={{ height: Math.min(64, distance * .55) }} aria-hidden={!distance}>
+      <RotateCw size={16} style={{ transform: 'rotate(' + Math.min(360, distance * 4.5) + 'deg)' }}/>
+      {ready ? '松开刷新' : '下拉刷新'}
+    </div>
     <header className={compact ? 'compact' : ''}>
       <div className="topbar">
         <h1>汇率换算</h1>
         <div className="tools glass">
           <button className="manage" onClick={() => setPanel('manager')}>编辑</button>
+          <button className="settings-btn" aria-label="手续费计算" title="手续费计算"
+            onClick={() => { setSelected(base); setPanel('fees') }}><ReceiptText size={21}/></button>
           <button className="settings-btn" aria-label="设置" onClick={() => setPanel('settings')}>
             <Gear size={22}/>
           </button>
@@ -249,7 +290,7 @@ export default function App() {
     </div>
     {storageError && <p role="alert" className="error">本机存储不可用，本次修改将在关闭后丢失。</p>}
     <section className="currencies" aria-label="货币换算">
-      {list.map(code => <CurrencyRow key={code} code={code} state={state} warn={setToast}
+      {list.map(code => <CurrencyRow key={code} code={code} state={state} warn={setToast} open={() => shortcuts(code)}
         change={amount => setState(old => ({ ...old, base: code, amount, calculation: undefined }))}/>)}
     </section>
     <footer>
@@ -259,6 +300,16 @@ export default function App() {
       </div>
     </footer>
     {toast && <div className="toast" role="status">{toast}</div>}
+    {panel === 'quick' && <Shortcuts state={state} code={selected} close={close} notify={setToast}
+      fees={() => setPanel('fees')}
+      pin={() => dismissSheet(() => {
+        // 置顶只调整顺序，原基准、计算器算式和刷新中的报价保持不变。
+        setState(old => ({ ...old, list: [selected, ...old.list.filter(code => code !== selected)] }))
+        setPanel(null)
+        window.scrollTo(0, 0)
+        setToast(selected + ' 已置顶')
+      })}/>}
+    {panel === 'fees' && <Fees state={state} target={selected === base ? list.find(c => c !== base)! : selected} close={close}/>}
     {panel === 'picker' && <Picker list={list} rates={current.rates} save={saveList} close={close}/>}
     {panel === 'manager' && <Manager list={list} save={saveList} close={close}/>}
     {panel === 'calculator' && <Calculator amount={state.amount} base={base} list={list}

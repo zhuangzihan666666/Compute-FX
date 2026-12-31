@@ -1,0 +1,14 @@
+<resources>
+    <style name="WidgetQuote">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">0dp</item>
+        <item name="android:layout_weight">1</item>
+        <item name="android:gravity">center_vertical</item>
+        <item name="android:textColor">@color/widgetLabel</item>
+        <item name="android:textSize">17sp</item>
+        <item name="android:autoSizeTextType">uniform</item>
+        <item name="android:autoSizeMinTextSize">10sp</item>
+        <item name="android:autoSizeMaxTextSize">17sp</item>
+        <item name="android:maxLines">1</item>
+    </style>
+</resources>

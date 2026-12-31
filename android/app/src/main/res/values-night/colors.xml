@@ -1,4 +1,8 @@
 <resources>
     <color name="background">#000000</color>
+    <color name="widgetSurface">#1C1C1E</color>
+    <color name="widgetLabel">#FFFFFF</color>
+    <color name="widgetSub">#AAAAB2</color>
+    <color name="widgetBlue">#53A7FF</color>
     <bool name="lightBars">false</bool>
 </resources>

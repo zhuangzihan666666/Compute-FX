@@ -1,0 +1,20 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical"
+    android:paddingHorizontal="16dp"
+    android:paddingVertical="10dp"
+    android:background="@drawable/widget_background">
+
+    <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:text="常用汇率" android:textStyle="bold" android:textSize="15sp"
+        android:textColor="@color/widgetBlue"/>
+    <TextView android:id="@+id/first" style="@style/WidgetQuote" android:text="1 USD ≈ —"/>
+    <TextView android:id="@+id/second" style="@style/WidgetQuote" android:text="1 EUR ≈ —"/>
+    <TextView android:id="@+id/third" style="@style/WidgetQuote" android:text="1 JPY ≈ —"/>
+    <TextView android:id="@+id/source" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:text="轻点打开汇率换算" android:textSize="12sp" android:maxLines="1"
+        android:autoSizeTextType="uniform" android:autoSizeMaxTextSize="12sp" android:autoSizeMinTextSize="9sp"
+        android:textColor="@color/widgetSub"/>
+</LinearLayout>

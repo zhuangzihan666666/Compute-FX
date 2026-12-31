@@ -38,3 +38,23 @@ export function quoteLabel(code: Code, base: Code, rates: Rates) {
   const rate = convert('1', code, base, rates)
   return `1 ${code} ≈ ${rate.toSignificantDigits(5).toFixed()} ${base}`
 }
+
+export function feeEstimate(amount: string, from: Code, to: Code, rates: Rates,
+  percent: string, fixed: string, mode: 'card' | 'exchange') {
+  // 空费用按零处理，空本金和未输入完整的小数不能当成一笔真实交易。
+  function read(raw: string, name: string) {
+    const value = normalizeInput(raw)
+    if (!value || value === '.' || value.startsWith('-')) throw new Error(name + '需为非负数字')
+    return new D(value)
+  }
+  const principal = read(amount, '金额')
+  if (principal.isZero()) throw new Error('请输入大于零的金额')
+  const rate = read(percent || '0', '费率')
+  const flat = read(fixed || '0', '固定费用')
+  // 固定费用以结算币种计价。用未舍入的换算额计费，避免小额交易先取整后丢失费用。
+  const gross = convert(principal.toFixed(), from, to, rates)
+  const fee = gross.times(rate).div(100).plus(flat)
+  const total = mode === 'card' ? gross.plus(fee) : gross.minus(fee)
+  if (total.isNegative()) throw new Error('手续费超过换算金额，请调整费用')
+  return { gross, fee, total }
+}

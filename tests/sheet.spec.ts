@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test'
 
 test.use({ reducedMotion: 'no-preference' })
 
-for (const name of ['计算器', '编辑', '添加货币', '设置']) {
+for (const name of ['计算器', '编辑', '添加货币', '设置', '手续费计算']) {
   test(name + '跟手下拉，短拉回弹并在关闭时滑出', async ({ page }) => {
     await page.route(/^https:/, route => route.abort())
     await page.goto('/')

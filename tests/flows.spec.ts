@@ -38,6 +38,125 @@ test('末行编辑时为键盘和固定操作栏让出空间', async ({ page }) 
   }).toBe(true)
 })
 
+test('长按复制纯数字或带币种的结果，置顶持久化且不改变基准', async ({ page, context }) => {
+  // 只检查写入内容，避免测试覆盖开发机的系统剪贴板。
+  await page.evaluate(() => {
+    navigator.clipboard.writeText = async value => { sessionStorage.copied = value }
+  })
+  await page.getByLabel('USD 金额').fill('250.125')
+  await page.getByLabel('USD 金额').press('Enter')
+  const client = await context.newCDPSession(page)
+  const pos = (await page.locator('.currency .identity').first().boundingBox())!
+  await client.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: pos.x + 12, y: pos.y + 12 }] })
+  await expect(page.getByRole('dialog', { name: 'CNY 快捷操作' })).toBeVisible()
+  await client.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+  await client.detach()
+  await page.getByRole('button', { name: /^复制金额/ }).tap()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  expect(await page.evaluate(() => sessionStorage.copied)).toBe('1667.28')
+  await page.locator('.currency .identity').first().click({ button: 'right' })
+  await page.getByRole('button', { name: /^复制换算结果/ }).click()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  expect(await page.evaluate(() => sessionStorage.copied)).toBe('250.125 USD ≈ 1,667.28 CNY')
+  await page.getByLabel('EUR 金额').press('Shift+F10')
+  await button(page, '置顶货币').click()
+  await expect(page.locator('.currency b').first()).toHaveText('EUR')
+  await page.reload()
+  await expect(page.locator('.currency b').first()).toHaveText('EUR')
+  await expect(page.locator('.base b')).toHaveText('USD')
+  await expect(page.getByLabel('USD 金额')).toHaveValue('250.125')
+})
+
+test('剪贴板不可用时可手动复制全部结果，快捷操作可直接选择手续费结算币种', async ({ page }) => {
+  await page.evaluate(() => { navigator.clipboard.writeText = async () => { throw new Error('拒绝') } })
+  await page.locator('.currency .identity').first().click({ button: 'right' })
+  await page.getByRole('button', { name: /^复制换算结果/ }).click()
+  const results = (await page.locator('textarea').inputValue()).split('\n')
+  expect(results).toHaveLength(5)
+  expect(results[0]).toMatch(/^1,000.00 CNY ≈ .+ USD$/)
+  await button(page, '关闭').tap()
+  await page.getByLabel('JPY 金额').press('Shift+F10')
+  await page.getByRole('dialog').getByRole('button', { name: '手续费计算' }).tap()
+  await expect(button(page, '扣款币种')).toContainText('JPY')
+})
+
+test('手续费实时切换支付和到账，嵌套菜单保留输入且不修改主页', async ({ page }, info) => {
+  await page.getByLabel('USD 金额').fill('100')
+  await button(page, '手续费计算').tap()
+  await page.getByLabel('费率', { exact: true }).fill('1.5')
+  await page.getByLabel('固定费用').fill('2')
+  await expect(page.locator('.total')).toContainText('678.58 CNY')
+  await page.screenshot({ path: info.outputPath('fees.png') })
+  await button(page, '换汇到账').tap()
+  await expect(page.locator('.total')).toContainText('654.58 CNY')
+  await button(page, '到账币种').tap()
+  await page.keyboard.press('Escape')
+  await expect(page.getByLabel('固定费用')).toHaveValue('2')
+  await button(page, '到账币种').tap()
+  await page.getByRole('button', { name: /EUR/ }).tap()
+  await expect(page.getByLabel('固定费用')).toHaveValue('')
+  await expect(page.getByLabel('费率', { exact: true })).toHaveValue('1.5')
+  await page.getByLabel('固定费用').fill('1000')
+  await expect(page.getByRole('alert')).toContainText('超过')
+  await page.getByLabel('换出金额').fill('2000')
+  await expect(page.locator('.total')).toContainText('EUR')
+  await button(page, '关闭').tap()
+  await expect(page.getByLabel('USD 金额')).toHaveValue('100.00')
+})
+
+test('只有页顶有效下拉在松手时刷新一次并反馈，桌面仅收到单位汇率', async ({ page }) => {
+  await page.evaluate(() => {
+    window.ComputeAndroid = {
+      tick: () => sessionStorage.ticks = String(Number(sessionStorage.ticks || 0) + 1),
+      updateWidget: data => sessionStorage.widget = data,
+    }
+  })
+  let requests = 0
+  await page.route(/frankfurter/, route => {
+    requests++
+    return route.fulfill({ json: Object.entries({ ...seed.rates, CNY: 8 }).map(([quote, rate]) =>
+      ({ base: 'USD', quote, rate, date: seed.date })) })
+  })
+  const client = await page.context().newCDPSession(page)
+  const touch = (type: 'touchStart' | 'touchMove' | 'touchEnd' | 'touchCancel', x = 110, y = 216) =>
+    client.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' || type === 'touchCancel' ? [] : [{ x, y }] })
+  for (const [x, y] of [[110, 266], [290, 315]]) {
+    await touch('touchStart')
+    await touch('touchMove', x, y)
+    await touch('touchEnd')
+  }
+  await touch('touchStart')
+  await touch('touchMove', 110, 365)
+  await touch('touchCancel')
+  await touch('touchStart')
+  await touch('touchMove', 110, 350)
+  await expect(page.locator('.pull')).toHaveText('松开刷新')
+  expect(requests).toBe(0)
+  await touch('touchEnd')
+  await expect(page.getByLabel('USD 金额')).toHaveValue('125.00')
+  expect(requests).toBe(1)
+  expect(await page.evaluate(() => sessionStorage.ticks)).toBe('1')
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  const widget = await page.evaluate(() => JSON.parse(sessionStorage.widget))
+  expect(widget).toEqual({ label: 'Frankfurter', date: seed.date, quotes: [
+    '1 USD ≈ 8 CNY', expect.stringMatching(/^1 EUR /), expect.stringMatching(/^1 JPY /),
+  ] })
+  await page.getByLabel('USD 金额').fill('300')
+  await page.getByLabel('USD 金额').press('Enter')
+  expect(await page.evaluate(() => JSON.parse(sessionStorage.widget))).toEqual(widget)
+  await button(page, '设置').tap()
+  await button(page, '配置手动汇率').tap()
+  await button(page, '保存并使用').tap()
+  await expect(page.locator('.provider')).toHaveText('手动汇率')
+  await touch('touchStart')
+  await touch('touchMove', 110, 360)
+  await touch('touchEnd')
+  expect(requests).toBe(1)
+  expect(await page.evaluate(() => sessionStorage.ticks)).toBe('1')
+  expect(await page.evaluate(() => JSON.parse(sessionStorage.widget).label)).toBe('手动汇率')
+  await client.detach()
+})
+
 test('触屏横滑不启动排序，斜拖只沿纵轴移动并按目标行落位', async ({ page }) => {
   await button(page, '编辑').tap()
   const handle = button(page, '拖动排序 CNY')

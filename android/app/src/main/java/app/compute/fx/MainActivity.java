@@ -4,6 +4,8 @@ import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.net.Uri;
 import android.os.Bundle;
+import android.view.HapticFeedbackConstants;
+import android.webkit.JavascriptInterface;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
@@ -28,6 +30,7 @@ public final class MainActivity extends Activity {
         settings.setAllowFileAccess(false);
         settings.setAllowContentAccess(false);
         settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
+        web.addJavascriptInterface(new HomeBridge(), "ComputeAndroid");
 
         // 在固定的 HTTPS 来源下加载包内资源，既能离线启动，也能跨重启保留本地设置。
         web.setWebViewClient(new WebViewClient() {
@@ -54,6 +57,19 @@ public final class MainActivity extends Activity {
         });
         setContentView(web);
         web.loadUrl("https://" + HOST + "/index.html");
+    }
+
+    private final class HomeBridge {
+        @JavascriptInterface
+        public void updateWidget(String data) {
+            RateWidget.save(getApplicationContext(), data);
+        }
+
+        @JavascriptInterface
+        public void tick() {
+            // 使用视图的轻触反馈，遵守用户系统设置，不需要振动权限。
+            web.post(() -> web.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK));
+        }
     }
 
     private static WebResourceResponse missing() {

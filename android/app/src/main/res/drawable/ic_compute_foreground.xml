@@ -1,0 +1,12 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="150" android:viewportHeight="150">
+    <!-- 与网页图标共用 100 × 100 的图形坐标，外围留给启动器裁切和视差动效。 -->
+    <group android:translateX="25" android:translateY="25"
+        android:pivotX="50" android:pivotY="50" android:rotation="-14">
+        <path android:fillColor="#FFFFFF" android:pathData="M16 48C16 33 29 21 46 21H52V15C52 12 55 11 57 13L78 29Q82 32 78 35L57 51C54 53 52 52 52 49V43H37Q26 43 20 49C18 51 16 51 16 48Z"/>
+        <group android:pivotX="50" android:pivotY="50" android:rotation="180">
+            <path android:fillColor="#86F7FF" android:pathData="M16 48C16 33 29 21 46 21H52V15C52 12 55 11 57 13L78 29Q82 32 78 35L57 51C54 53 52 52 52 49V43H37Q26 43 20 49C18 51 16 51 16 48Z"/>
+        </group>
+    </group>
+</vector>

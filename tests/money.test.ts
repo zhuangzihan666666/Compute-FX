@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { convert, D, displayAmount, normalizeInput, usableAmount } from '../src/money'
+import { convert, D, displayAmount, feeEstimate, normalizeInput, usableAmount } from '../src/money'
 import { changeList, initial, restore } from '../src/state'
 import { pressKey, solve, startCalc } from '../src/calculation'
 
@@ -47,6 +47,25 @@ describe('十进制换算', () => {
       source: 'custom', base: 'BAD', digits: 300 }))).toMatchObject({
       list: ['CNY', 'JPY'], amount: '-12', base: 'CNY', digits: 2, source: 'frankfurter',
     })
+  })
+})
+
+describe('手续费', () => {
+  const rates = { USD: 1, CNY: 7.2 }
+  it('按未舍入的目标金额计费，刷卡加收、换汇扣除，固定费用不参与换算', () => {
+    const card = feeEstimate('100', 'USD', 'CNY', rates, '1.5', '2', 'card')
+    expect(card.gross.toFixed()).toBe('720')
+    expect(card.fee.toFixed()).toBe('12.8')
+    expect(card.total.toFixed()).toBe('732.8')
+    expect(feeEstimate('100', 'USD', 'CNY', rates, '1.5', '2', 'exchange').total.toFixed()).toBe('707.2')
+    expect(feeEstimate('0.001', 'USD', 'CNY', rates, '2', '', 'card').total.toFixed()).toBe('0.007344')
+    expect(feeEstimate('100', 'USD', 'CNY', rates, '', '', 'card').total.toFixed()).toBe('720')
+  })
+  it('拒绝负数、无效费用和超额扣费', () => {
+    for (const [amount, percent, fixed] of [['', '', ''], ['0', '', ''], ['-2', '', ''],
+      ['1', '-1', ''], ['1', '1e2', ''], ['1', '', '-1'], ['1', '1', '7.2']]) {
+      expect(() => feeEstimate(amount, 'USD', 'CNY', rates, percent, fixed, 'exchange')).toThrow()
+    }
   })
 })
 
