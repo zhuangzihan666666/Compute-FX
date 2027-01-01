@@ -12,6 +12,22 @@ test.beforeEach(async ({ page }) => {
   await expect(button(page, '更新汇率')).toBeEnabled()
 })
 
+test('双指张开和捏合时页面保持原始比例', async ({ page }) => {
+  const session = await page.context().newCDPSession(page)
+  // 发送真实触点序列，让浏览器按页面的手势策略处理缩放。
+  for (const outward of [true, false]) {
+    for (let i = 0; i <= 10; i++) {
+      const radius = 30 + (outward ? i : 10 - i) * 12
+      await session.send('Input.dispatchTouchEvent', {
+        type: i === 0 ? 'touchStart' : 'touchMove',
+        touchPoints: [195 - radius, 195 + radius].map((x, id) => ({ x, y: 360, id })),
+      })
+    }
+    await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+    expect(await page.evaluate(() => window.visualViewport?.scale)).toBe(1)
+  }
+})
+
 test('输入任一行即时换算，切换焦点不丢精度，重开后保留金额', async ({ page }) => {
   const usd = page.getByLabel('USD 金额')
   await usd.fill('250.125')

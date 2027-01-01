@@ -2,7 +2,7 @@
 
 移动端多币种汇率计算器。编辑一种货币，其他货币同步换算。支持 59 种法定货币、离线换算、手动报价和自定义汇率接口。
 
-[下载 Android v1.1.1 调试版](https://github.com/zhuangzihan666666/Compute-FX/releases/download/v1.1.1/Compute-FX-1.1.1-debug.apk) · [查看发布记录](https://github.com/zhuangzihan666666/Compute-FX/releases)
+[下载 Android v1.1.2 调试版](https://github.com/zhuangzihan666666/Compute-FX/releases/download/v1.1.2/Compute-FX-1.1.2-debug.apk) · [查看发布记录](https://github.com/zhuangzihan666666/Compute-FX/releases)
 
 | 浅色换算页 | 深色换算页 | 计算器 |
 | --- | --- | --- |

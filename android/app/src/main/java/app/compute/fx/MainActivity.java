@@ -25,6 +25,9 @@ public final class MainActivity extends Activity {
         web = new WebView(this);
         web.setBackgroundColor(getColor(R.color.background));
         WebSettings settings = web.getSettings();
+        // 禁用 WebView 自带的缩放手势，保留页面滚动和浮窗拖动。
+        settings.setSupportZoom(false);
+        settings.setBuiltInZoomControls(false);
         settings.setJavaScriptEnabled(true);
         settings.setDomStorageEnabled(true);
         settings.setAllowFileAccess(false);

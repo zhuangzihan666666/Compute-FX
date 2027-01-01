@@ -61,7 +61,8 @@
   :root { font: -apple-system-body; }
 }
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
-html { overscroll-behavior-y: none; }
+/* 允许横纵滚动，排除双指缩放。拖动手柄仍由各自的触控规则接管。 */
+html { overscroll-behavior-y: none; touch-action: pan-x pan-y; }
 body, h1, h2, h3, p { margin: 0; }
 body { min-width: 280px; }
 button, input, select {
